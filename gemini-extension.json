@@ -1,0 +1,62 @@
+{
+  "name": "superagent",
+  "version": "3.1.0",
+  "description": "Standalone Gemini CLI edition of SuperAgent (/superagent): 10-language auto-detect (0.002 ms) with 6 modular packs (TH/ZH/JA/KO/VI/ID) & install-time pruning, parallel multi-agent collaboration (Planner -> Workers -> Verifier), Code Skeletonizer, @DELTA/1 & @A2A/1 capsules, fail-closed 100K atomic ledger, and optional one-way Token Manager bridge.",
+  "contextFileName": "GEMINI.md",
+  "mcpServers": {
+    "superagent": {
+      "command": "node",
+      "args": [
+        "${extensionPath}/plugin/mcp/server.mjs"
+      ],
+      "cwd": "${extensionPath}",
+      "env": {
+        "SUPERAGENT_ROOT": "${extensionPath}"
+      }
+    }
+  },
+  "settings": [
+    {
+      "name": "Approved Run ID",
+      "description": "Server-owned isolated pilot run identifier (SA_APPROVED_RUN).",
+      "envVar": "SA_APPROVED_RUN",
+      "sensitive": false
+    },
+    {
+      "name": "Local Ledger SQLite Path",
+      "description": "Optional path to the local isolated SQLite ledger file (SA_LEDGER_PATH).",
+      "envVar": "SA_LEDGER_PATH",
+      "sensitive": false
+    },
+    {
+      "name": "Operator Policy JSON",
+      "description": "Short-lived (<=24h) verified model policy JSON string (SA_POLICY_JSON).",
+      "envVar": "SA_POLICY_JSON",
+      "sensitive": false
+    },
+    {
+      "name": "OpenAI API Key",
+      "description": "Optional OpenAI API key for server-verified status checks (never logged or returned).",
+      "envVar": "OPENAI_API_KEY",
+      "sensitive": true
+    },
+    {
+      "name": "Gemini API Key",
+      "description": "Optional Google Gemini API key for server-verified status checks (never logged or returned).",
+      "envVar": "GEMINI_API_KEY",
+      "sensitive": true
+    },
+    {
+      "name": "Anthropic API Key",
+      "description": "Optional Anthropic API key for redacted status checks only (Claude is not required).",
+      "envVar": "ANTHROPIC_API_KEY",
+      "sensitive": true
+    },
+    {
+      "name": "Operator Secret",
+      "description": "Optional server-only operator bearer secret (min 32 chars) for staging backend auth.",
+      "envVar": "SA_OPERATOR_SECRET",
+      "sensitive": true
+    }
+  ]
+}

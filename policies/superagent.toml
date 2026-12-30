@@ -1,0 +1,32 @@
+# Gemini CLI Policy Engine rules for the SuperAgent extension.
+# Requires user confirmation before mutating the isolated SQLite budget ledger.
+
+[[rule]]
+mcpName = "superagent"
+toolName = "superagent_ledger_init"
+decision = "ask_user"
+priority = 100
+
+[[rule]]
+mcpName = "superagent"
+toolName = "superagent_ledger_reserve_dispatch"
+decision = "ask_user"
+priority = 100
+
+[[rule]]
+mcpName = "superagent"
+toolName = "superagent_ledger_settle"
+decision = "ask_user"
+priority = 100
+
+[[rule]]
+mcpName = "superagent"
+toolName = "superagent_ledger_mark_unknown"
+decision = "ask_user"
+priority = 100
+
+[[rule]]
+mcpName = "superagent"
+toolName = "superagent_team_start"
+decision = "ask_user"
+priority = 100

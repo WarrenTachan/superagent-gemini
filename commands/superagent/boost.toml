@@ -1,0 +1,8 @@
+description = "Compress Thai/English prompts, code, logs, diffs (@DELTA/1), or repo trees using the offline 5-stage SuperAgent Token Booster."
+prompt = """
+Run offline token optimization for the user's input (`{{args}}`) using `superagent_boost_context` (or `superagent_agent_boost` for `code_distill`, `delta`, `file_tree`, `a2a_capsule`, or `loop_check`).
+Present:
+- Compressed output (preserving all code identifiers, URLs, and file paths)
+- Heuristic token reduction (`originalTokens` -> `compressedTokens`, `savedTokens`, `compressionPct%`) and `prefixCacheScore`
+- Note clearly that counts are heuristic estimates and 0 external API calls were made.
+"""

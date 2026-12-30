@@ -1,0 +1,10 @@
+description = "Inspect the redacted SuperAgent GPT + Gemini model catalog and pre-dispatch readiness."
+prompt = """
+Call the `superagent_get_models` MCP tool (and optionally `superagent_select_provider` if the user provided payload byte size or provider preference in `{{args}}`).
+Present a clear table separating:
+- `configured` (secret present only — NOT a verified connection)
+- `verifiedPolicy` (fresh <=24h `validUntilMs` and verified bounds/pricing)
+- `selectable`
+- `dispatchReady`
+Note that Claude is optional and Antigravity is the host runtime, not a sixth model API.
+"""

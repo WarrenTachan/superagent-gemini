@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 482" width="1200" height="482" role="img" aria-label="SuperAgent v3.1 verified local benchmark chart">
+  <defs>
+    <linearGradient id="barSa" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <linearGradient id="barLog" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="482" rx="18" fill="#090d16" stroke="#1e293b" stroke-width="1.5"/>
+
+  <text x="48" y="48" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="20" font-weight="700" fill="#f8fafc">Measured Token Reduction &amp; Latency (N = 1,000 runs / workload)</text>
+  <text x="48" y="70" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#64748b">SuperAgent main (v3.1 · 6 packs) · Node.js v22 · Intel Xeon Platinum 8581C · heuristic token estimator</text>
+
+  <!-- Grid lines (0%, 25%, 50%, 75%, 100%) mapped from x=300 to x=960 (width=660) -->
+  <g stroke="#1e293b" stroke-width="1" stroke-dasharray="3,4">
+    <line x1="300" y1="92" x2="300" y2="414"/>
+    <line x1="465" y1="92" x2="465" y2="414"/>
+    <line x1="630" y1="92" x2="630" y2="414"/>
+    <line x1="795" y1="92" x2="795" y2="414"/>
+    <line x1="960" y1="92" x2="960" y2="414"/>
+  </g>
+  <g font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#64748b" text-anchor="middle">
+    <text x="300" y="434">0%</text>
+    <text x="465" y="434">25%</text>
+    <text x="630" y="434">50%</text>
+    <text x="795" y="434">75%</text>
+    <text x="960" y="434">100%</text>
+  </g>
+
+  <!-- Rows (width = pct * 6.6) -->
+  <g font-family="ui-sans-serif, system-ui, sans-serif" font-size="14" fill="#cbd5e1">
+    <!-- Build Logs: 93.3% -->
+    <text x="48" y="119" font-weight="600">Build / Crash Logs (87L + ANSI)</text>
+    <rect x="300" y="102" width="660" height="22" rx="6" fill="#131c2e"/>
+    <rect x="300" y="102" width="615.8" height="22" rx="6" fill="url(#barLog)"/>
+    <text x="980" y="118" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#34d399">-93.3%</text>
+    <text x="1058" y="118" font-family="ui-monospace, monospace" font-size="12" fill="#94a3b8">p50 0.0689 ms</text>
+
+    <!-- Japanese: 69.0% -->
+    <text x="48" y="155" font-weight="600">Japanese (ja) polite prompt</text>
+    <rect x="300" y="138" width="660" height="22" rx="6" fill="#131c2e"/>
+    <rect x="300" y="138" width="455.4" height="22" rx="6" fill="url(#barSa)"/>
+    <text x="980" y="154" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#22d3ee">-69.0%</text>
+    <text x="1058" y="154" font-family="ui-monospace, monospace" font-size="12" fill="#94a3b8">p50 0.0194 ms</text>
+
+    <!-- Indonesian: 66.1% -->
+    <text x="48" y="191" font-weight="600">Indonesian (id) polite prompt</text>
+    <rect x="300" y="174" width="660" height="22" rx="6" fill="#131c2e"/>
+    <rect x="300" y="174" width="436.3" height="22" rx="6" fill="url(#barSa)"/>
+    <text x="980" y="190" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#22d3ee">-66.1%</text>
+    <text x="1058" y="190" font-family="ui-monospace, monospace" font-size="12" fill="#94a3b8">p50 0.0180 ms</text>
+
+    <!-- Chinese Simp: 57.7% -->
+    <text x="48" y="227" font-weight="600">Chinese Simplified (zh-Hans)</text>
+    <rect x="300" y="210" width="660" height="22" rx="6" fill="#131c2e"/>
+    <rect x="300" y="210" width="380.8" height="22" rx="6" fill="url(#barSa)"/>
+    <text x="980" y="226" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#22d3ee">-57.7%</text>
+    <text x="1058" y="226" font-family="ui-monospace, monospace" font-size="12" fill="#94a3b8">p50 0.0277 ms</text>
+
+    <!-- Korean: 57.6% -->
+    <text x="48" y="263" font-weight="600">Korean (ko) polite prompt</text>
+    <rect x="300" y="246" width="660" height="22" rx="6" fill="#131c2e"/>
+    <rect x="300" y="246" width="380.2" height="22" rx="6" fill="url(#barSa)"/>
+    <text x="980" y="262" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#22d3ee">-57.6%</text>
+    <text x="1058" y="262" font-family="ui-monospace, monospace" font-size="12" fill="#94a3b8">p50 0.0233 ms</text>
+
+    <!-- Vietnamese: 53.7% -->
+    <text x="48" y="299" font-weight="600">Vietnamese (vi) polite prompt</text>
+    <rect x="300" y="282" width="660" height="22" rx="6" fill="#131c2e"/>
+    <rect x="300" y="282" width="354.4" height="22" rx="6" fill="url(#barSa)"/>
+    <text x="980" y="298" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#22d3ee">-53.7%</text>
+    <text x="1058" y="298" font-family="ui-monospace, monospace" font-size="12" fill="#94a3b8">p50 0.0199 ms</text>
+
+    <!-- Thai: 50.8% -->
+    <text x="48" y="335" font-weight="600">Thai (th) verbose prompt</text>
+    <rect x="300" y="318" width="660" height="22" rx="6" fill="#131c2e"/>
+    <rect x="300" y="318" width="335.3" height="22" rx="6" fill="url(#barSa)"/>
+    <text x="980" y="334" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#22d3ee">-50.8%</text>
+    <text x="1058" y="334" font-family="ui-monospace, monospace" font-size="12" fill="#94a3b8">p50 0.0483 ms</text>
+
+    <!-- English A2A: 50.6% -->
+    <text x="48" y="371" font-weight="600">English (en) A2A handoff</text>
+    <rect x="300" y="354" width="660" height="22" rx="6" fill="#131c2e"/>
+    <rect x="300" y="354" width="334.0" height="22" rx="6" fill="url(#barSa)"/>
+    <text x="980" y="370" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#22d3ee">-50.6%</text>
+    <text x="1058" y="370" font-family="ui-monospace, monospace" font-size="12" fill="#94a3b8">p50 0.0349 ms</text>
+
+    <!-- Source Code: 44.5% -->
+    <text x="48" y="407" font-weight="600">Source Code (12 async fn)</text>
+    <rect x="300" y="390" width="660" height="22" rx="6" fill="#131c2e"/>
+    <rect x="300" y="390" width="293.7" height="22" rx="6" fill="url(#barSa)"/>
+    <text x="980" y="406" font-family="ui-monospace, monospace" font-size="13" font-weight="700" fill="#22d3ee">-44.5%</text>
+    <text x="1058" y="406" font-family="ui-monospace, monospace" font-size="12" fill="#94a3b8">p50 0.0452 ms</text>
+  </g>
+
+  <text x="48" y="460" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#475569">Integrity checks: 9/9 PASS (paths, URLs, code keywords &amp; error lines preserved verbatim) · Exact billing requires provider countTokens.</text>
+</svg>

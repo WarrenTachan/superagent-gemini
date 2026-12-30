@@ -1,0 +1,16 @@
+{
+  "name": "superagent-gemini",
+  "version": "3.1.0",
+  "private": true,
+  "type": "module",
+  "description": "SuperAgent dual-host plugin and Streamable HTTP MCP server for Antigravity and Gemini CLI",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node plugin/mcp/http-server.mjs",
+    "mcp:stdio": "node plugin/mcp/server.mjs",
+    "validate": "node plugin/scripts/install.mjs --validate",
+    "test": "node --test tests/plugin-*.test.mjs"
+  }
+}

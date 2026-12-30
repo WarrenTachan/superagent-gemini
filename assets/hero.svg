@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-label="SuperAgent hero banner">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090d16"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="82%" cy="18%" r="55%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#090d16" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1" fill="#334155" opacity="0.45"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="340" rx="20" fill="url(#bg)"/>
+  <rect width="1200" height="340" rx="20" fill="url(#dots)"/>
+  <rect width="1200" height="340" rx="20" fill="url(#glow)"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="338.5" rx="19.25" fill="none" stroke="#1e293b" stroke-width="1.5"/>
+
+  <!-- Subtle eyebrow pill -->
+  <rect x="72" y="58" width="268" height="28" rx="14" fill="#0f2537" stroke="#1e4b63" stroke-width="1"/>
+  <circle cx="90" cy="72" r="4" fill="#10b981"/>
+  <text x="104" y="76" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#7dd3fc" letter-spacing="0.4">v3.1-multilingual · zero-gpu</text>
+
+  <!-- Wordmark -->
+  <text x="72" y="146" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="60" font-weight="800" fill="#f8fafc" letter-spacing="-2">Super<tspan fill="url(#accent)">Agent</tspan></text>
+
+  <!-- Subtitle -->
+  <text x="72" y="186" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#94a3b8" font-weight="400">Stop paying the multilingual AI token tax. Sub-millisecond context</text>
+  <text x="72" y="214" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20" fill="#94a3b8" font-weight="400">compression &amp; fail-closed orchestration for Antigravity &amp; Gemini CLI.</text>
+
+  <!-- Minimal KPI pills -->
+  <g transform="translate(72, 248)">
+    <rect width="196" height="52" rx="10" fill="#0c1526" stroke="#1e293b"/>
+    <text x="18" y="24" font-family="ui-sans-serif, system-ui, sans-serif" font-size="17" font-weight="700" fill="#f8fafc">50.6–69.0%</text>
+    <text x="18" y="42" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#64748b">prompt tokens cut (est.)</text>
+  </g>
+  <g transform="translate(284, 248)">
+    <rect width="180" height="52" rx="10" fill="#0c1526" stroke="#1e293b"/>
+    <text x="18" y="24" font-family="ui-sans-serif, system-ui, sans-serif" font-size="17" font-weight="700" fill="#10b981">93.3%</text>
+    <text x="18" y="42" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#64748b">build/crash log reduction</text>
+  </g>
+  <g transform="translate(480, 248)">
+    <rect width="186" height="52" rx="10" fill="#0c1526" stroke="#1e293b"/>
+    <text x="18" y="24" font-family="ui-sans-serif, system-ui, sans-serif" font-size="17" font-weight="700" fill="#22d3ee">0.019–0.069 ms</text>
+    <text x="18" y="42" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#64748b">median p50 CPU latency</text>
+  </g>
+  <g transform="translate(682, 248)">
+    <rect width="166" height="52" rx="10" fill="#0c1526" stroke="#1e293b"/>
+    <text x="18" y="24" font-family="ui-sans-serif, system-ui, sans-serif" font-size="17" font-weight="700" fill="#f8fafc">0 deps</text>
+    <text x="18" y="42" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#64748b">TH·ZH·JA·KO·VI·ID·EN</text>
+  </g>
+
+  <!-- Right minimal geometric gauge emblem -->
+  <g transform="translate(970, 165)">
+    <circle r="86" fill="none" stroke="#1e293b" stroke-width="10"/>
+    <path d="M -68 52 A 86 86 0 1 1 72 -48" fill="none" stroke="url(#accent)" stroke-width="10" stroke-linecap="round"/>
+    <circle r="54" fill="#0c1526" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="0" y="-2" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="24" font-weight="800" fill="#f8fafc">100K</text>
+    <text x="0" y="18" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, monospace" font-size="10" fill="#22d3ee" letter-spacing="0.8">ATOMIC CAP</text>
+  </g>
+</svg>

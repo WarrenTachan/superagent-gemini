@@ -1,0 +1,6 @@
+description = "Run the offline 9-scenario SuperAgent Reliability Center fault-injection simulation (0 API calls)."
+prompt = """
+Call the `superagent_run_reliability_sim` MCP tool with the scenario requested in `{{args}}` (default to `"all"` if empty).
+Summarize each scenario's completed agents, steps, ticks, migrations, wait events, unknown/frozen status, and confirm `apiCalls === 0`.
+Remind the user that all six provider labels in the simulation are synthetic names only.
+"""

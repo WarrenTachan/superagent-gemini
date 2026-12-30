@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "(.*_)?superagent_[a-z0-9_]+",
+        "hooks": [
+          {
+            "name": "superagent-safety-guard",
+            "type": "command",
+            "command": "node \"${extensionPath}/plugin/scripts/guard-safety.mjs\" --host gemini",
+            "timeout": 10000,
+            "description": "Blocks raw secrets in SuperAgent tool arguments and guards approved benchmark cap."
+          }
+        ]
+      }
+    ]
+  }
+}

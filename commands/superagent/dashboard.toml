@@ -1,0 +1,6 @@
+description = "Run offline SuperAgent telemetry benchmark and show local SSE dashboard instructions."
+prompt = """
+Call the `superagent_telemetry_benchmark` MCP tool (parsing optional agents/steps from `{{args}}`, defaulting to 11 agents and 100 steps).
+Report throughput (`eventsPerSec`), elapsed milliseconds, and completed agents, and clearly note that telemetry is `SIMULATED` and `budgetVerified: false`.
+Provide the exact local loopback command (`node dashboard/server.mjs --demo`) if the user wants to launch the local UI.
+"""

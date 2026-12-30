@@ -1,0 +1,9 @@
+description = "Inspect or manage an isolated local SuperAgent SQLite token budget ledger (100,000-token cap)."
+prompt = """
+Activate the `superagent-budget-ledger` skill and handle the user's budget request: `{{args}}`.
+- For read-only inspection, call `superagent_ledger_status` or `superagent_get_status`.
+- Before calling any mutating ledger tool (`superagent_ledger_init`, `superagent_ledger_reserve_dispatch`, `superagent_ledger_settle`, `superagent_ledger_mark_unknown`), verify all invariants:
+  - Approved aggregate benchmark cap is 100,000 tokens
+  - Never reset an existing run or reuse a `requestId`
+  - Never release or auto-retry an ambiguous (`sent`/`unknown`) dispatch
+"""

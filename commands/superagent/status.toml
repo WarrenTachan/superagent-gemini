@@ -1,0 +1,9 @@
+description = "Show redacted SuperAgent plugin status, provider secret presence, policy verification, and local ledger summary."
+prompt = """
+Check SuperAgent runtime status using the `superagent_get_status` MCP tool.
+If the user supplied arguments (`{{args}}`), treat the first token as `runId` when appropriate.
+Summarize:
+- Scope and live-enablement gates (confirm live calls remain disabled unless all 3 gates are explicitly set)
+- Redacted provider status (`openai`, `gemini`, `anthropic`, `deepseek`, `qwen`, `antigravity`) without ever printing secret values
+- Local isolated SQLite ledger summary (if initialized)
+"""
