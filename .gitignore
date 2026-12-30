@@ -7,3 +7,5 @@ node_modules/
 *.sqlite-shm
 .env
 .env.*
+__pycache__/
+*.pyc
