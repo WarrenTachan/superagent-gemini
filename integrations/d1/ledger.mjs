@@ -12,6 +12,7 @@ export class PilotLedger {
  constructor(db){this.db=db}
  async row(sql,...params){return await this.db.prepare(sql).bind(...params).first()}
  async create(run,cap){
+   if (cap > 100_000) throw new Denied('cap exceeds 100000');
    // Only trusted operator may create a NEW isolated test run, never reset existing quota.
    const a=await this.row("INSERT INTO sa_pilot_runs(run_id,cap) VALUES(?,?) ON CONFLICT DO NOTHING RETURNING run_id",id(run),n(cap,1));
    if(!a)throw new Denied('run already exists');
@@ -22,7 +23,7 @@ export class PilotLedger {
    // Single atomic guarded INSERT. No read-then-write race.
    const a=await this.row(`INSERT INTO sa_pilot_requests(run_id,request_id,provider,model,digest,input_bound,output_bound,state)
      SELECT r.run_id,?,?,?,?,?,?,'held' FROM sa_pilot_runs r WHERE r.run_id=?
-     AND ${safe} AND ${charged}+?+?<=r.cap
+     AND r.cap <= 100000 AND ${safe} AND ${charged}+?+?<=r.cap
      ON CONFLICT DO NOTHING RETURNING request_id`,request,provider,model,hash,input,output,run,input,output);
    if(!a)throw new Denied('duplicate, pending dispatch, freeze, missing run or budget');
  }
@@ -33,7 +34,7 @@ export class PilotLedger {
    // A lost response must leave the sent row blocked, never allow a replay.
    const a=await this.row(`INSERT INTO sa_pilot_requests(run_id,request_id,provider,model,digest,input_bound,output_bound,state)
      SELECT r.run_id,?,?,?,?,?,?,'sent' FROM sa_pilot_runs r WHERE r.run_id=?
-     AND ${safe} AND ${charged}+?+?<=r.cap
+     AND r.cap <= 100000 AND ${safe} AND ${charged}+?+?<=r.cap
      ON CONFLICT DO NOTHING RETURNING request_id`,request,provider,model,hash,input,output,run,input,output);
    if(!a)throw new Denied('duplicate, active dispatch, freeze, missing run or budget');
  }
@@ -41,7 +42,7 @@ export class PilotLedger {
    // Only positive RETURNING grants send permission. Lost DB response never grants it.
    const a=await this.row(`UPDATE sa_pilot_requests SET state='sent'
      WHERE run_id=? AND request_id=? AND digest=? AND state='held'
-     AND EXISTS (SELECT 1 FROM sa_pilot_runs r WHERE r.run_id=sa_pilot_requests.run_id AND ${safe} AND ${charged}<=r.cap)
+     AND EXISTS (SELECT 1 FROM sa_pilot_runs r WHERE r.run_id=sa_pilot_requests.run_id AND r.cap <= 100000 AND ${safe} AND ${charged}<=r.cap)
      RETURNING request_id`,id(run),id(request),digest(hash));
    if(!a)throw new Denied('claim denied');
  }
@@ -64,7 +65,7 @@ export class PilotLedger {
    const a=await this.row(`SELECT r.cap,
      COALESCE((SELECT SUM(actual_input+actual_output) FROM sa_pilot_requests WHERE run_id=r.run_id AND state='settled'),0) spent,
      COALESCE((SELECT SUM(input_bound+output_bound) FROM sa_pilot_requests WHERE run_id=r.run_id AND state IN ('held','sent','unknown')),0) held,
-     CASE WHEN ${safe} AND ${charged}<=r.cap THEN 0 ELSE 1 END blocked
+     CASE WHEN r.cap <= 100000 AND ${safe} AND ${charged}<=r.cap THEN 0 ELSE 1 END blocked
      FROM sa_pilot_runs r WHERE r.run_id=?`,id(run));
    if(!a)throw new Denied('missing run');
    return {...a,blocked:!!a.blocked,remaining:Math.max(0,a.cap-a.spent-a.held)};

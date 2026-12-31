@@ -1,16 +1,5 @@
 #!/usr/bin/env node
-/**
- * SuperAgent cross-host plugin validator & local link/installer.
- * Supports Antigravity (~/.gemini/config/plugins/superagent) and
- * Gemini CLI (~/.gemini/extensions/superagent).
- *
- * Usage:
- *   node plugin/scripts/install.mjs --validate
- *   node plugin/scripts/install.mjs --target both
- *   node plugin/scripts/install.mjs --target antigravity [--home /custom/home]
- *   node plugin/scripts/install.mjs --target gemini [--home /custom/home]
- *   node plugin/scripts/install.mjs --target both --uninstall
- */
+// Super Agent Gemini&Anti. Validate with --validate or link with --target gemini.
 
 import {
   existsSync,
@@ -19,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
@@ -31,10 +21,6 @@ const THIS_DIR = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(THIS_DIR, '../..');
 
 const REQUIRED_FILES = [
-  'plugin.json',
-  'mcp_config.json',
-  'hooks.json',
-  'rules/AGENTS.md',
   'assets/logo.svg',
   'gemini-extension.json',
   'GEMINI.md',
@@ -44,6 +30,12 @@ const REQUIRED_FILES = [
   'plugin/mcp/server.mjs',
   'plugin/mcp/http-server.mjs',
   'plugin/mcp/tools.mjs',
+  'plugin/mcp/coordinator.mjs',
+  'plugin/mcp/shared-budget.mjs',
+  'plugin/scripts/bind-budget.mjs',
+  'plugin/scripts/adopt-legacy.mjs',
+  'integrations/d1/ledger.mjs',
+  'integrations/d1/schema.sql',
   'plugin/mcp/orchestrator.mjs',
   'plugin/mcp/booster.mjs',
   'plugin/mcp/lang-boost.mjs',
@@ -180,31 +172,12 @@ export function validatePlugin(root = REPO_ROOT) {
     }
   };
 
-  const agyManifest = readJson('plugin.json');
-  if (agyManifest) {
-    if (agyManifest.name !== 'superagent') errors.push('plugin.json name must be "superagent"');
-    if (!agyManifest.displayName) errors.push('plugin.json missing displayName');
-    if (agyManifest.logo && !existsSync(resolve(root, agyManifest.logo))) {
-      errors.push(`plugin.json logo missing: ${agyManifest.logo}`);
-    }
-  }
-
-  const mcpConfig = readJson('mcp_config.json');
-  if (mcpConfig && !mcpConfig.mcpServers?.superagent?.command) {
-    errors.push('mcp_config.json missing mcpServers.superagent.command');
-  }
-
-  const agyHooks = readJson('hooks.json');
-  if (agyHooks && !agyHooks['superagent-safety-guard']?.PreToolUse?.length) {
-    errors.push('hooks.json missing superagent-safety-guard.PreToolUse');
-  }
-
   const geminiManifest = readJson('gemini-extension.json');
   if (geminiManifest) {
-    if (geminiManifest.name !== 'superagent') errors.push('gemini-extension.json name must be "superagent"');
+    if (geminiManifest.name !== 'superagent-gemini') errors.push('gemini-extension.json name must be "superagent-gemini"');
     if (!geminiManifest.version) errors.push('gemini-extension.json missing version');
-    if (!geminiManifest.mcpServers?.superagent?.command) {
-      errors.push('gemini-extension.json missing mcpServers.superagent.command');
+    if (!geminiManifest.mcpServers?.['superagent-gemini']?.command) {
+      errors.push('gemini-extension.json missing mcpServers.superagent-gemini.command');
     }
     if (geminiManifest.contextFileName && !existsSync(resolve(root, geminiManifest.contextFileName))) {
       errors.push(`gemini-extension.json contextFileName missing: ${geminiManifest.contextFileName}`);
@@ -261,10 +234,10 @@ export function validatePlugin(root = REPO_ROOT) {
     errors.push('Missing commands/superagent/ directory');
   }
 
-  for (const ruleRel of ['rules/AGENTS.md', 'GEMINI.md']) {
+  for (const ruleRel of ['GEMINI.md']) {
     const full = resolve(root, ruleRel);
     if (existsSync(full) && Buffer.byteLength(readFileSync(full, 'utf8'), 'utf8') > 24_000) {
-      errors.push(`${ruleRel} exceeds Antigravity 24 KB per-file rule limit`);
+      errors.push(`${ruleRel} exceeds 24 KB per-file rule limit`);
     }
   }
 
@@ -272,42 +245,54 @@ export function validatePlugin(root = REPO_ROOT) {
 }
 
 export function targetPaths(target, homeDir = homedir()) {
-  const paths = [];
-  if (target === 'antigravity' || target === 'both') {
-    paths.push({ host: 'antigravity', dest: join(homeDir, '.gemini', 'config', 'plugins', 'superagent') });
-  }
-  if (target === 'gemini' || target === 'both') {
-    paths.push({ host: 'gemini', dest: join(homeDir, '.gemini', 'extensions', 'superagent') });
-  }
-  return paths;
+  if (target !== 'gemini') throw new Error('This edition supports Gemini CLI only');
+  return [{ host: 'gemini', dest: join(homeDir, '.gemini', 'extensions', 'superagent-gemini') }];
 }
 
-export function linkPlugin({ target = 'both', homeDir = homedir(), root = REPO_ROOT } = {}) {
+export function linkPlugin({ target = 'gemini', homeDir = homedir(), root = REPO_ROOT } = {}) {
+  const check = validatePlugin(root);
+  if (!check.ok) throw new Error(check.errors.join('\n'));
+  const paths = targetPaths(target, homeDir);
+  // Check every destination before making the first link, including broken links.
+  for (const { host, dest } of paths) {
+    const legacy = join(dirname(dest),'superagent-chatgpt');
+    if (existsSync(legacy) || isSymlink(legacy)) throw new Error('Conflicting legacy installation');
+    if (host === 'gemini') {
+      const other = join(dirname(dest), 'superagent');
+      if (existsSync(other) || isSymlink(other)) {
+        throw new Error('Conflicting Gemini extension. Back up and retire the other CLI entry first.');
+      }
+    }
+    if ((existsSync(dest) || isSymlink(dest)) &&
+        !(isSymlink(dest) && resolve(dirname(dest), readlinkSync(dest)) === resolve(root))) {
+      throw new Error('Destination already exists: ' + dest);
+    }
+  }
   const results = [];
-  for (const { host, dest } of targetPaths(target, homeDir)) {
+  for (const { host, dest } of paths) {
     mkdirSync(dirname(dest), { recursive: true });
     if (existsSync(dest) || isSymlink(dest)) {
       const stat = lstatSync(dest);
-      if (stat.isSymbolicLink() && resolve(readlinkSync(dest)) === resolve(root)) {
+      if (stat.isSymbolicLink() && resolve(dirname(dest), readlinkSync(dest)) === resolve(root)) {
         results.push({ host, dest, status: 'already_linked' });
         continue;
       }
       throw new Error(`Destination already exists and is not linked to this repo: ${dest}`);
     }
-    symlinkSync(resolve(root), dest, 'dir');
+    symlinkSync(resolve(root), dest, process.platform === 'win32' ? 'junction' : 'dir');
     results.push({ host, dest, status: 'linked' });
   }
   return results;
 }
 
-export function unlinkPlugin({ target = 'both', homeDir = homedir(), root = REPO_ROOT } = {}) {
+export function unlinkPlugin({ target = 'gemini', homeDir = homedir(), root = REPO_ROOT } = {}) {
   const results = [];
   for (const { host, dest } of targetPaths(target, homeDir)) {
     if (!isSymlink(dest)) {
       results.push({ host, dest, status: 'not_linked' });
       continue;
     }
-    const pointsTo = resolve(readlinkSync(dest));
+    const pointsTo = resolve(dirname(dest), readlinkSync(dest));
     if (pointsTo !== resolve(root)) {
       throw new Error(`Refusing to unlink symlink pointing elsewhere: ${dest} -> ${pointsTo}`);
     }
@@ -352,8 +337,10 @@ function parseCli(argv) {
   return opts;
 }
 
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('plugin/scripts/install.mjs')) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const opts = parseCli(process.argv.slice(2));
+  if (opts.target && opts.target !== 'gemini') throw new Error('Use --target gemini');
+  if (opts.dryRun && opts.target) throw new Error('Dry run is for language pruning only');
   if (opts.pruneLangs) {
     const pruneRes = pruneLanguagePacks({
       targetDir: REPO_ROOT,
@@ -370,8 +357,8 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
     if (!res.ok) process.exit(1);
     if (!opts.target) process.exit(0);
   }
-  if (!['antigravity', 'gemini', 'both'].includes(opts.target)) {
-    console.error('Invalid --target; expected antigravity, gemini, or both');
+  if (opts.target !== 'gemini') {
+    console.error('Invalid --target; expected gemini');
     process.exit(2);
   }
   const res = opts.uninstall

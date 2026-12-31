@@ -11,13 +11,15 @@
 
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
 import { PilotLedger, Denied } from '../../integrations/d1/ledger.mjs';
+import { serialize } from './coordinator.mjs';
+import { sharedBudget } from './shared-budget.mjs';
 import { State, fixture } from '../../dashboard/state.mjs';
 import { runSuiteJS } from './reliability-sim.mjs';
 import {
@@ -59,7 +61,6 @@ const APPROVED_BENCHMARK_CAP = 100_000;
 const present = (x) => typeof x === 'string' && x.trim().length > 0;
 const isInt = (x, min = 0, max = 1e9) => Number.isSafeInteger(x) && x >= min && x <= max;
 const isId = (x) => typeof x === 'string' && /^[A-Za-z0-9_.:-]{1,120}$/.test(x);
-const isLedgerName = (x) => typeof x === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(x);
 const isHex64 = (x) => typeof x === 'string' && /^[a-f0-9]{64}$/.test(x);
 const modelOK = (p, m) =>
   typeof m === 'string' &&
@@ -69,36 +70,21 @@ function sha256Hex(text) {
   return createHash('sha256').update(String(text), 'utf8').digest('hex');
 }
 
-function defaultDataDir(env = process.env) {
-  if (present(env.SUPERAGENT_DATA_DIR)) return resolve(env.SUPERAGENT_DATA_DIR);
-  if (present(env.K_SERVICE)) return join(tmpdir(), 'superagent-data');
-  return resolve(join(homedir(), '.gemini', 'superagent-data'));
-}
-
 export function resolveLedgerPath(args = {}, env = process.env) {
-  if (args.ledgerName !== undefined) {
-    if (!isLedgerName(args.ledgerName)) {
-      throw new Denied('invalid ledgerName (allowed: A-Z, a-z, 0-9, _, -, max 64 chars)');
-    }
-    const dir = defaultDataDir(env);
-    mkdirSync(dir, { recursive: true });
-    return join(dir, `${args.ledgerName}.sqlite`);
-  }
-  if (present(env.SA_LEDGER_PATH)) {
-    const p = resolve(env.SA_LEDGER_PATH.trim());
-    mkdirSync(dirname(p), { recursive: true });
-    return p;
-  }
-  const dir = defaultDataDir(env);
-  mkdirSync(dir, { recursive: true });
-  return join(dir, 'pilot-ledger.sqlite');
+  return sharedBudget(args, env).dbPath;
 }
 
-async function withLedger(dbPath, fn) {
+function withLedger(dbPath, fn) {
+  return serialize(() => ledgerTransaction(dbPath, fn));
+}
+
+async function ledgerTransaction(dbPath, fn) {
   const db = new DatabaseSync(dbPath);
   try {
     db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;');
+    db.exec('BEGIN IMMEDIATE');
     db.exec(SCHEMA_SQL);
+    db.exec('CREATE TABLE IF NOT EXISTS sa_request_host_v2(run_id TEXT, request_id TEXT, host TEXT NOT NULL, PRIMARY KEY(run_id,request_id))');
     const adapter = {
       prepare(sql) {
         return {
@@ -112,7 +98,12 @@ async function withLedger(dbPath, fn) {
         };
       },
     };
-    return await fn(new PilotLedger(adapter));
+    const value = await fn(new PilotLedger(adapter),db);
+    db.exec('COMMIT');
+    return value;
+  } catch (err) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw err;
   } finally {
     db.close();
   }
@@ -181,14 +172,10 @@ function isLiveEnabled(env = process.env) {
 }
 
 async function readLedgerStatusIfExists(args = {}, env = process.env) {
-  const runId = args.runId ?? env.SA_APPROVED_RUN;
-  if (!present(runId) || !isId(runId)) {
-    return { configured: false, runId: null, status: null };
-  }
-  const dbPath = resolveLedgerPath(args, env);
-  if (!existsSync(dbPath)) {
-    return { configured: true, runId, dbPath, initialized: false, status: null };
-  }
+  const binding = sharedBudget(args, env, true);
+  if (!binding) return { configured: false, runId: null, status: null };
+  const { runId, dbPath } = binding;
+  if (binding.pending) return { configured: true, runId, dbPath, initialized: false, status: null };
   try {
     const status = await withLedger(dbPath, (ledger) => ledger.status(runId));
     return { configured: true, runId, dbPath, initialized: true, status };
@@ -215,11 +202,11 @@ export const TOOL_DEFINITIONS = [
       properties: {
         runId: {
           type: 'string',
-          description: 'Optional isolated pilot run ID (defaults to SA_APPROVED_RUN env var).',
+          description: 'Optional run ID matching the operator binding.',
         },
         ledgerName: {
           type: 'string',
-          description: 'Optional local ledger filename stem under SUPERAGENT_DATA_DIR (A-Z, a-z, 0-9, _, -).',
+          description: 'Optional matching filename stem of the shared ledger.',
         },
       },
     },
@@ -238,7 +225,7 @@ export const TOOL_DEFINITIONS = [
         },
         ledgerName: {
           type: 'string',
-          description: 'Optional local ledger filename stem under SUPERAGENT_DATA_DIR.',
+          description: 'Optional matching filename stem of the shared ledger.',
         },
         policyOverride: {
           type: 'object',
@@ -289,7 +276,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: 'superagent_ledger_init',
     description:
-      'Initialize a NEW isolated pilot run in the local SQLite budget ledger (PilotLedger.create). Enforces immutable token cap (default 100,000 aggregate benchmark cap). Never resets an existing run.',
+      'Initialize a NEW isolated pilot run in the local SQLite budget ledger (PilotLedger.create). Requires a one-time operator approval (maximum 100,000 tokens). Never resets an existing run.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -302,13 +289,12 @@ export const TOOL_DEFINITIONS = [
         cap: {
           type: 'integer',
           minimum: 1,
-          maximum: 1000000000,
-          default: 100000,
-          description: 'Immutable aggregate token cap for this run (approved benchmark default: 100000).',
+          maximum: 100000,
+          description: 'Immutable aggregate token cap for this run (defaults to approved cap).',
         },
         ledgerName: {
           type: 'string',
-          description: 'Optional local ledger filename stem under SUPERAGENT_DATA_DIR.',
+          description: 'Optional matching filename stem of the shared ledger.',
         },
       },
     },
@@ -328,7 +314,7 @@ export const TOOL_DEFINITIONS = [
         },
         ledgerName: {
           type: 'string',
-          description: 'Optional local ledger filename stem under SUPERAGENT_DATA_DIR.',
+          description: 'Optional matching filename stem of the shared ledger.',
         },
       },
     },
@@ -459,7 +445,7 @@ export const TOOL_DEFINITIONS = [
       additionalProperties: false,
       required: ['runId', 'goal', 'brief', 'tasks'],
       properties: {
-        runId: { type: 'string', description: 'Unique run ID (A-Za-z0-9_.:-).' },
+        runId: { type: 'string', description: 'Use the approved run ID only.' },
         goal: { type: 'string', description: 'Concise end-to-end objective (<=300 chars).' },
         brief: {
           type: 'string',
@@ -468,9 +454,8 @@ export const TOOL_DEFINITIONS = [
         cap: {
           type: 'integer',
           minimum: 1,
-          maximum: 1000000000,
-          default: 100000,
-          description: 'Immutable global token cap across all workers in this run (default 100000).',
+          maximum: 100000,
+          description: 'Immutable global token cap across all workers in this run (defaults to approved cap).',
         },
         maxParallel: {
           type: 'integer',
@@ -479,6 +464,10 @@ export const TOOL_DEFINITIONS = [
           default: 4,
           description: 'Maximum parallel workers active per wave (1..12).',
         },
+        projectId: { type:'string', maxLength:200 },
+        sourceCommit: { type:'string', maxLength:200 },
+        dataVersion: { type:'string', maxLength:200 },
+        dependencyFacts: { type:'array', items:{ type:'string' }, maxItems:64 },
         policyVersion: { type: 'string', default: 'v1', description: 'Cache policy version key.' },
         compressionPreset: {
           type: 'string',
@@ -500,6 +489,7 @@ export const TOOL_DEFINITIONS = [
               role: { type: 'string', enum: ['planner', 'researcher', 'worker', 'verifier', 'orchestrator'] },
               modelTier: { type: 'string', enum: ['fast', 'balanced', 'reasoning'] },
               title: { type: 'string' },
+              writePaths: { type:'array', minItems:1, maxItems:64, items:{type:'string'} },
               scope: { type: 'string', description: 'Exact target files/modules for this slice.' },
               doneWhen: { type: 'string', description: 'Concrete verification condition.' },
               dependsOn: { type: 'array', items: { type: 'string' }, default: [] },
@@ -528,7 +518,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: 'superagent_team_claim',
     description:
-      'Claim a pending task slice for a worker. Immediately returns a 0-token single-flight cache hit if an identical task already succeeded under the same policyVersion; otherwise reserves its token slice atomically in PilotLedger.',
+      'Claim an available task atomically. For non-cached work keep the claimToken private and return it with workerId at checkpoint. Immediately returns a 0-token single-flight cache hit if an identical task already succeeded under the same policyVersion; otherwise reserves its token slice atomically in PilotLedger.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -548,20 +538,24 @@ export const TOOL_DEFINITIONS = [
   {
     name: 'superagent_team_checkpoint',
     description:
-      'Record a compact structured worker checkpoint (completed | failed | ambiguous), settle actual tokens against PilotLedger, populate the single-flight dedup cache on success, or freeze the run on ambiguous/breached outcomes.',
+      'Use the workerId and claimToken from the claim. Include both actual token counts for completed and failed. Use handoff with toHost and toWorkerId to rotate the receipt. Record a compact structured worker checkpoint (completed | failed | ambiguous), settle actual tokens against PilotLedger, populate the single-flight dedup cache on success, or freeze the run on ambiguous/breached outcomes.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
-      required: ['runId', 'taskId', 'outcome', 'summary'],
+      required: ['runId', 'taskId', 'workerId', 'claimToken', 'outcome', 'summary'],
       properties: {
         runId: { type: 'string' },
         taskId: { type: 'string' },
-        outcome: { type: 'string', enum: ['completed', 'failed', 'ambiguous'] },
+        workerId: {type:'string'},
+        claimToken: {type:'string', description:'Private receipt from claim or handoff. Never include in summaries.'},
+        toHost: {type:'string',enum:['chatgpt','gemini','antigravity']},
+        toWorkerId: {type:'string'},
+        outcome: { type: 'string', enum: ['completed', 'failed', 'ambiguous','handoff'] },
         summary: { type: 'string', description: 'Compressed outcome summary (<=1200 chars).' },
         changedFiles: { type: 'array', items: { type: 'string' }, default: [] },
         keyFacts: { type: 'array', items: { type: 'string' }, default: [] },
-        actualInput: { type: 'integer', minimum: 0, default: 0 },
-        actualOutput: { type: 'integer', minimum: 0, default: 0 },
+        actualInput: { type: 'integer', minimum: 0 },
+        actualOutput: { type: 'integer', minimum: 0 },
         cacheable: { type: 'boolean', default: true },
         ledgerName: { type: 'string' },
       },
@@ -646,7 +640,7 @@ export const TOOL_DEFINITIONS = [
       additionalProperties: false,
       required: ['cap', 'used', 'held', 'incoming', 'commandLimit', 'incomplete'],
       properties: {
-        cap: { type: 'integer', minimum: 1 },
+        cap: { type: 'integer', minimum: 1, maximum: 100000 },
         used: { type: 'integer', minimum: 0 },
         held: { type: 'integer', minimum: 0 },
         incoming: { type: 'integer', minimum: 0 },
@@ -667,10 +661,10 @@ export const RESOURCE_DEFINITIONS = [
   },
   {
     uri: 'superagent://docs/integration',
-    name: 'Integration & Bottleneck Plan',
-    description: 'Zero-model-token telemetry, SSE coalescing, and distributed ledger plan.',
+    name: 'Shared budget setup',
+    description: 'Dual-host local ledger migration.',
     mimeType: 'text/markdown',
-    file: 'docs/integration.md',
+    file: 'docs/shared-budget.md',
   },
   {
     uri: 'superagent://docs/budget',
@@ -681,10 +675,10 @@ export const RESOURCE_DEFINITIONS = [
   },
   {
     uri: 'superagent://docs/backend',
-    name: 'Staging Backend & Model Picker Contract',
-    description: 'Worker-style backend contract, SA_POLICY_JSON schema, and security hardening.',
+    name: 'Local Ledger and D1',
+    description: 'Ledger adapter and staging boundaries.',
     mimeType: 'text/markdown',
-    file: 'integrations/backend/README.md',
+    file: 'integrations/d1/README.md',
   },
   {
     uri: 'superagent://docs/deployment',
@@ -707,7 +701,7 @@ export const PROMPT_DEFINITIONS = [
       },
       {
         name: 'cap',
-        description: 'Optional global token cap (default 100000).',
+        description: 'Optional cap matching the existing operator approval.',
         required: false,
       },
     ],
@@ -766,7 +760,7 @@ export function readResource(uri) {
 export function getPrompt(name, args = {}) {
   if (name === 'superagent_mode_kickoff') {
     const goal = args.goal || '(describe the task)';
-    const cap = args.cap || '100000';
+    const cap = args.cap || 'use the bound cap (at most 100000)';
     return {
       description: 'Launch SuperAgent token-economical multi-agent collaboration mode',
       messages: [
@@ -776,6 +770,7 @@ export function getPrompt(name, args = {}) {
             type: 'text',
             text:
               `Activate SuperAgent Mode for goal: "${goal}" (global token cap: ${cap}).\n` +
+              'Inspect superagent_get_status first. Stop if unbound. Resume an existing team instead of initializing again.\n' +
               '1. Decompose into a minimal acyclic DAG (Planner -> Parallel Workers -> Independent Verifier) using `superagent_team_start` with a compressed brief (<=1200 chars).\n' +
               '2. Dispatch independent slices in parallel waves via `superagent_team_next_wave` + `superagent_team_claim`, passing ONLY compact Task Capsules (never full chat logs) and reusing 0-token dedup cache hits.\n' +
               '3. Record compact checkpoints via `superagent_team_checkpoint`, freeze on ambiguous outcomes, and finish only after independent verification passes.',
@@ -841,6 +836,13 @@ export function getPrompt(name, args = {}) {
   throw new Denied(`unknown prompt: ${name}`);
 }
 
+const HOST = 'gemini';
+
+function requireRequestOwner(db,args) {
+  const owner = db.prepare('SELECT host FROM sa_request_host_v2 WHERE run_id=? AND request_id=?').get(args.runId,args.requestId);
+  if (owner && owner.host !== HOST) throw new Denied('request belongs to another host');
+}
+
 export async function callTool(name, rawArgs = {}, env = process.env) {
   const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs : {};
 
@@ -853,7 +855,7 @@ export async function callTool(name, rawArgs = {}, env = process.env) {
       const liveApiConnected = PROVIDERS.some((p) => cfg[p].configured && cfg[p].verified);
       return {
         scope: 'ISOLATED_LOCAL_PLUGIN_CANDIDATE',
-        executionMode: liveApiConnected && liveEnabled ? 'live-ready' : 'offline-first',
+        executionMode: liveApiConnected && liveEnabled && ledgerInfo.status?.remaining > 0 && !ledgerInfo.status.blocked ? 'live-ready' : 'offline-first',
         offlineReady: true,
         liveApiConnected,
         approvedBenchmarkCap: APPROVED_BENCHMARK_CAP,
@@ -943,7 +945,7 @@ export async function callTool(name, rawArgs = {}, env = process.env) {
       const anySelectable = PROVIDERS.some((p) => providers[p].selectable);
       return {
         scope: 'ISOLATED_LOCAL_PLUGIN_CANDIDATE',
-        executionMode: anySelectable && liveEnabled && !st?.blocked ? 'live-ready' : 'offline-first',
+        executionMode: anySelectable && liveEnabled && st?.remaining > 0 && !st.blocked ? 'live-ready' : 'offline-first',
         offlineReady: true,
         providers,
         antigravity: {
@@ -954,7 +956,7 @@ export async function callTool(name, rawArgs = {}, env = process.env) {
         runtime: {
           manager: 'local-sqlite-pilot-ledger',
           liveEnabled,
-          decision: st?.blocked ? 'blocked' : anySelectable && liveEnabled ? 'live-enabled' : 'offline-first',
+          decision: st?.blocked ? 'blocked' : anySelectable && liveEnabled && st?.remaining > 0 ? 'live-enabled' : 'offline-first',
         },
         claudeRequired: false,
         note: 'Offline-first default (no API key required). External APIs activate only when configured, verifiedPolicy, selectable, and dispatchReady.',
@@ -1007,10 +1009,10 @@ export async function callTool(name, rawArgs = {}, env = process.env) {
     }
 
     case 'superagent_ledger_init': {
-      const cap = args.cap ?? APPROVED_BENCHMARK_CAP;
+      const { cap, dbPath, pending } = sharedBudget(args, env);
+      if (!pending) throw new Denied('run already exists');
       if (!isId(args.runId)) throw new Denied('invalid runId');
-      if (!isInt(cap, 1)) throw new Denied('invalid cap');
-      const dbPath = resolveLedgerPath(args, env);
+      if (!isInt(cap, 1, APPROVED_BENCHMARK_CAP)) throw new Denied('invalid cap');
       const status = await withLedger(dbPath, async (ledger) => {
         await ledger.create(args.runId, cap);
         return ledger.status(args.runId);
@@ -1038,7 +1040,7 @@ export async function callTool(name, rawArgs = {}, env = process.env) {
 
     case 'superagent_ledger_reserve_dispatch': {
       if (!isId(args.runId)) throw new Denied('invalid runId');
-      if (!isId(args.requestId)) throw new Denied('invalid requestId');
+      if (!isId(args.requestId) || args.requestId.startsWith('task:')) throw new Denied('invalid or reserved requestId');
       if (!PROVIDERS.includes(args.provider)) throw new Denied('provider must be openai or gemini');
       if (!modelOK(args.provider, args.model)) throw new Denied('invalid model ID for provider');
       if (!isInt(args.inputBound, 0)) throw new Denied('invalid inputBound');
@@ -1053,7 +1055,7 @@ export async function callTool(name, rawArgs = {}, env = process.env) {
         throw new Denied('payloadDigest must be a 64-character lowercase hex SHA-256 string');
       }
       const dbPath = resolveLedgerPath(args, env);
-      const status = await withLedger(dbPath, async (ledger) => {
+      const status = await withLedger(dbPath, async (ledger,db) => {
         await ledger.reserveForDispatch({
           run: args.runId,
           request: args.requestId,
@@ -1063,6 +1065,7 @@ export async function callTool(name, rawArgs = {}, env = process.env) {
           input: args.inputBound,
           output: args.outputBound,
         });
+        db.prepare('INSERT INTO sa_request_host_v2 VALUES(?,?,?)').run(args.runId,args.requestId,HOST);
         return ledger.status(args.runId);
       });
       return {
@@ -1079,11 +1082,12 @@ export async function callTool(name, rawArgs = {}, env = process.env) {
 
     case 'superagent_ledger_settle': {
       if (!isId(args.runId)) throw new Denied('invalid runId');
-      if (!isId(args.requestId)) throw new Denied('invalid requestId');
+      if (!isId(args.requestId) || args.requestId.startsWith('task:')) throw new Denied('invalid or reserved requestId');
       if (!isInt(args.actualInput, 0)) throw new Denied('invalid actualInput');
       if (!isInt(args.actualOutput, 0)) throw new Denied('invalid actualOutput');
       const dbPath = resolveLedgerPath(args, env);
-      const status = await withLedger(dbPath, async (ledger) => {
+      const status = await withLedger(dbPath, async (ledger,db) => {
+        requireRequestOwner(db,args);
         await ledger.settle(args.runId, args.requestId, args.actualInput, args.actualOutput);
         return ledger.status(args.runId);
       });
@@ -1099,9 +1103,10 @@ export async function callTool(name, rawArgs = {}, env = process.env) {
 
     case 'superagent_ledger_mark_unknown': {
       if (!isId(args.runId)) throw new Denied('invalid runId');
-      if (!isId(args.requestId)) throw new Denied('invalid requestId');
+      if (!isId(args.requestId) || args.requestId.startsWith('task:')) throw new Denied('invalid or reserved requestId');
       const dbPath = resolveLedgerPath(args, env);
-      const status = await withLedger(dbPath, async (ledger) => {
+      const status = await withLedger(dbPath, async (ledger,db) => {
+        requireRequestOwner(db,args);
         await ledger.unknown(args.runId, args.requestId);
         return ledger.status(args.runId);
       });
@@ -1203,8 +1208,8 @@ export async function callTool(name, rawArgs = {}, env = process.env) {
     }
 
     case 'superagent_team_start': {
-      const dbPath = resolveLedgerPath(args, env);
-      return await teamStart(dbPath, args);
+      const { dbPath, cap, pending } = sharedBudget(args, env);
+      return await teamStart(dbPath, { ...args, cap }, { attach: !pending });
     }
 
     case 'superagent_team_next_wave': {

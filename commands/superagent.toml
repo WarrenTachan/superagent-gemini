@@ -4,6 +4,8 @@ Activate the `superagent` skill (SuperAgent Collaborative Multi-Agent Mode) for 
 {{args}}
 
 Follow the SuperAgent token-saving & parallel execution protocol strictly:
+First inspect `superagent_get_status`. Use the bound run and its existing cap only. Resume existing teams with `superagent_team_status`. Stop if no operator binding exists.
+Supply projectId, dataVersion, sourceCommit and dependencyFacts for cache reuse. Declare exact relative writePaths. Keep the claimToken private and use it with the same workerId for checkpoint. Supply both actual token counts or report ambiguous.
 1. Decompose the goal into a minimal acyclic task DAG with non-overlapping scopes and register it with `superagent_team_start` (compressed brief <= 1200 chars, immutable cap <= 100000, bounded `maxParallel`).
 2. Pull parallel runnable waves via `superagent_team_next_wave` + `superagent_team_claim` (reusing 0-token single-flight cache hits whenever available).
 3. Delegate wave slices concurrently to `superagent-planner`, `superagent-worker`, and `superagent-verifier`, passing ONLY compact Task Capsules (never full conversation history).

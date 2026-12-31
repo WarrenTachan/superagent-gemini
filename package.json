@@ -3,7 +3,7 @@
   "version": "3.1.0",
   "private": true,
   "type": "module",
-  "description": "SuperAgent dual-host plugin and Streamable HTTP MCP server for Antigravity and Gemini CLI",
+  "description": "Super Agent Gemini&Anti for Gemini CLI and Streamable HTTP MCP",
   "engines": {
     "node": ">=22.0.0"
   },

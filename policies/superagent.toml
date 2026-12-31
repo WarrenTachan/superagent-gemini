@@ -2,31 +2,43 @@
 # Requires user confirmation before mutating the isolated SQLite budget ledger.
 
 [[rule]]
-mcpName = "superagent"
+mcpName = "superagent-gemini"
 toolName = "superagent_ledger_init"
 decision = "ask_user"
 priority = 100
 
 [[rule]]
-mcpName = "superagent"
+mcpName = "superagent-gemini"
 toolName = "superagent_ledger_reserve_dispatch"
 decision = "ask_user"
 priority = 100
 
 [[rule]]
-mcpName = "superagent"
+mcpName = "superagent-gemini"
 toolName = "superagent_ledger_settle"
 decision = "ask_user"
 priority = 100
 
 [[rule]]
-mcpName = "superagent"
+mcpName = "superagent-gemini"
 toolName = "superagent_ledger_mark_unknown"
 decision = "ask_user"
 priority = 100
 
 [[rule]]
-mcpName = "superagent"
+mcpName = "superagent-gemini"
 toolName = "superagent_team_start"
+decision = "ask_user"
+priority = 100
+
+[[rule]]
+mcpName = "superagent-gemini"
+toolName = "superagent_team_claim"
+decision = "ask_user"
+priority = 100
+
+[[rule]]
+mcpName = "superagent-gemini"
+toolName = "superagent_team_checkpoint"
 decision = "ask_user"
 priority = 100

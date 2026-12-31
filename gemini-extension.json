@@ -1,10 +1,10 @@
 {
-  "name": "superagent",
+  "name": "superagent-gemini",
   "version": "3.1.0",
-  "description": "Standalone Gemini CLI edition of SuperAgent (/superagent): 10-language auto-detect (0.002 ms) with 6 modular packs (TH/ZH/JA/KO/VI/ID) & install-time pruning, parallel multi-agent collaboration (Planner -> Workers -> Verifier), Code Skeletonizer, @DELTA/1 & @A2A/1 capsules, fail-closed 100K atomic ledger, and optional one-way Token Manager bridge.",
+  "description": "Super Agent Gemini&Anti — standalone Gemini CLI edition (/superagent): 10-language auto-detect (0.002 ms) with 6 modular packs (TH/ZH/JA/KO/VI/ID) & install-time pruning, parallel multi-agent collaboration (Planner -> Workers -> Verifier), Code Skeletonizer, @DELTA/1 & @A2A/1 capsules, fail-closed 100K atomic ledger, and optional one-way Token Manager bridge.",
   "contextFileName": "GEMINI.md",
   "mcpServers": {
-    "superagent": {
+    "superagent-gemini": {
       "command": "node",
       "args": [
         "${extensionPath}/plugin/mcp/server.mjs"

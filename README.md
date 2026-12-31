@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="./assets/hero.svg" alt="SuperAgent for Gemini CLI — Multilingual Edition" width="100%" />
+  <img src="./assets/hero.svg" alt="Super Agent Gemini&amp;Anti for Gemini CLI — Multilingual Edition" width="100%" />
 </p>
 
-<h1 align="center">SuperAgent for Gemini CLI (v3.1.0)</h1>
+<h1 align="center">Super Agent Gemini&amp;Anti for Gemini CLI (v3.1.0)</h1>
 
 <p align="center">
   Standalone <strong>Gemini CLI</strong> edition of SuperAgent — 10-language auto-detect (<code>0.002 ms</code>), 6 modular packs (<code>TH · ZH · JA · KO · VI · ID</code>), install-time pruning, 18 MCP tools, fail-closed 100K atomic ledger, and optional one-way Token Manager bridge.
@@ -12,7 +12,11 @@
   <img src="./assets/benchmarks.svg" alt="SuperAgent v3.1 Verified Local Benchmark Chart" width="100%" />
 </p>
 
-## Quick Install (Gemini CLI)
+## Gemini CLI
+
+**Before upgrading** follow the [coordination guide](docs/coordination.md). Use the same OS profile and existing run. Installation never provisions a budget.
+
+Use `node plugin/scripts/install.mjs --target gemini` in a local checkout for collision checks. Native install requires checking legacy installs first.
 
 ```bash
 gemini extensions install https://github.com/WarrenTachan/superagent-gemini
@@ -21,7 +25,7 @@ gemini extensions install https://github.com/WarrenTachan/superagent-gemini
 Or manual install:
 
 ```bash
-git clone https://github.com/WarrenTachan/superagent-gemini.git ~/.gemini/extensions/superagent
+git clone https://github.com/WarrenTachan/superagent-gemini.git ~/.gemini/extensions/superagent-gemini
 ```
 
 Verify:

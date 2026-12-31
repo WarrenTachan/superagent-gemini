@@ -33,6 +33,9 @@ export const MUTATING_LEDGER_TOOLS = new Set([
   'superagent_ledger_reserve_dispatch',
   'superagent_ledger_settle',
   'superagent_ledger_mark_unknown',
+  'superagent_team_start',
+  'superagent_team_claim',
+  'superagent_team_checkpoint',
 ]);
 
 const SECRET_PATTERNS = [
@@ -172,10 +175,10 @@ export function evaluate(event, host = DEFAULT_HOST) {
       const cap = toolArgs.cap;
       if (typeof cap === 'number' && cap > APPROVED_BENCHMARK_CAP) {
         return {
-          decision: host === 'gemini' ? 'deny' : 'force_ask',
+          decision: 'deny',
           reason:
             `SuperAgent cap (${cap}) exceeds the approved aggregate benchmark cap of ${APPROVED_BENCHMARK_CAP} tokens. ` +
-            'Confirm explicitly or lower cap to <= 100,000 tokens.',
+            'Lower cap to <= 100,000 tokens.',
         };
       }
     }

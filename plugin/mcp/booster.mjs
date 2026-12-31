@@ -817,8 +817,8 @@ export function evaluatePreflightBudget(budget) {
       return { allowed: false, decision: 'deny', reason: `invalid integer field: ${k}` };
     }
   }
-  if (budget.cap <= 0 || budget.commandLimit <= 0 || typeof budget.incomplete !== 'boolean') {
-    return { allowed: false, decision: 'deny', reason: 'cap/commandLimit must be >0 and incomplete must be boolean' };
+  if (budget.cap <= 0 || budget.cap > 100_000 || budget.commandLimit <= 0 || typeof budget.incomplete !== 'boolean') {
+    return { allowed: false, decision: 'deny', reason: 'cap must be 1..100000, commandLimit must be >0 and incomplete must be boolean' };
   }
 
   const remaining = Math.max(0, budget.cap - budget.used - budget.held);

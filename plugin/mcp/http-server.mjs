@@ -15,6 +15,8 @@
  */
 
 import http from 'node:http';
+import { realpathSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { handleRpcMessage } from './server.mjs';
 import { TOOL_DEFINITIONS, RESOURCE_DEFINITIONS, PROMPT_DEFINITIONS } from './tools.mjs';
@@ -119,7 +121,7 @@ function landingHtml(baseUrl) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SuperAgent Remote MCP Server</title>
+  <title>Super Agent Gemini&amp;Anti — Remote MCP Server</title>
   <style>
     :root { color-scheme: dark; }
     body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; max-width: 860px; margin: 40px auto; padding: 0 20px; line-height: 1.6; }
@@ -133,7 +135,7 @@ function landingHtml(baseUrl) {
   </style>
 </head>
 <body>
-  <h1>SuperAgent Remote MCP Server</h1>
+  <h1>Super Agent Gemini&amp;Anti — Remote MCP Server</h1>
   <div>
     <span class="badge">Streamable HTTP MCP (2025-03-26)</span>
     <span class="badge">Offline-First (No API Key Required)</span>
@@ -148,7 +150,7 @@ function landingHtml(baseUrl) {
     </p>
     <pre>{
   "mcpServers": {
-    "superagent": {
+    "superagent-gemini": {
       "url": "${mcpUrl}"
     }
   }
@@ -174,7 +176,7 @@ export function createHttpMcpServer(env = process.env) {
         env.SA_OPERATOR_APPROVED === 'YES';
       sendJson(res, 200, {
         ok: true,
-        service: 'superagent-mcp',
+        service: 'superagent-gemini-mcp',
         version: '2.0.0',
         protocol: 'streamable-http',
         scope: 'ISOLATED_REMOTE_MCP_CANDIDATE',
@@ -279,7 +281,9 @@ export function createHttpMcpServer(env = process.env) {
         responses.push(blocked);
         continue;
       }
-      const reply = await handleRpcMessage(msg, env);
+      // Anonymous HTTP callers must not inherit the local user's approved ledger.
+      const context = env.SA_MCP_TOKEN?.trim()?.length >= 32 ? env : { ...env, SA_NO_SHARED_BUDGET: '1' };
+      const reply = await handleRpcMessage(msg, context);
       if (reply) responses.push(reply);
     }
 
@@ -295,15 +299,13 @@ export function createHttpMcpServer(env = process.env) {
 }
 
 function isDirectRun() {
-  return (
-    import.meta.url === `file://${process.argv[1]}` ||
-    process.argv[1]?.endsWith('plugin/mcp/http-server.mjs')
-  );
+  const entry = process.argv[1];
+  return Boolean(entry && existsSync(entry) && realpathSync(entry) === fileURLToPath(import.meta.url));
 }
 
 if (isDirectRun()) {
-  const port = Number(process.env.PORT || 8080);
-  const host = process.env.HOST || '0.0.0.0';
+  const port = Number(process.env.PORT || 8781);
+  const host = process.env.HOST || '127.0.0.1';
   const server = createHttpMcpServer(process.env);
   server.requestTimeout = 30_000;
   server.headersTimeout = 10_000;

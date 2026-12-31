@@ -12,6 +12,8 @@
  * Zero external dependencies (Node.js 22+ built-in node:sqlite).
  */
 
+import { serialize, coordinationSchema, registerContext, contextKey, cacheKey,
+  available, acquire, validateOwner, transfer } from './coordinator.mjs';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -85,16 +87,7 @@ function sha256(str) {
   return createHash('sha256').update(String(str), 'utf8').digest('hex');
 }
 
-export function computeDedupKey({ role, title, scope, doneWhen, policyVersion }) {
-  const canonical = JSON.stringify({
-    role,
-    title: title.trim().toLowerCase(),
-    scope: scope.trim(),
-    doneWhen: doneWhen.trim().toLowerCase(),
-    policyVersion,
-  });
-  return sha256(canonical);
-}
+export const computeDedupKey = contextKey;
 
 function makeAdapter(db) {
   return {
@@ -112,14 +105,25 @@ function makeAdapter(db) {
   };
 }
 
-async function withTeamDb(dbPath, fn) {
+function withTeamDb(dbPath, fn) {
+  return serialize(() => transact(dbPath, fn));
+}
+
+async function transact(dbPath, fn) {
   const db = new DatabaseSync(dbPath);
   try {
     db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;');
+    db.exec('BEGIN IMMEDIATE');
     db.exec(LEDGER_SCHEMA_SQL);
     db.exec(TEAM_SCHEMA_SQL);
+    db.exec(coordinationSchema);
     const ledger = new PilotLedger(makeAdapter(db));
-    return await fn(db, ledger);
+    const result = await fn(db, ledger);
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw err;
   } finally {
     db.close();
   }
@@ -185,7 +189,7 @@ function validateTaskGraph(tasks) {
   for (const id of ids) dfs(id);
 }
 
-export async function teamStart(dbPath, args) {
+export async function teamStart(dbPath, args, { attach = false } = {}) {
   const {
     runId,
     goal,
@@ -205,7 +209,7 @@ export async function teamStart(dbPath, args) {
   if (!['off', 'balanced', 'turbo', 'ultra_a2a'].includes(compressionPreset)) {
     throw new Denied('compressionPreset must be off, balanced, turbo, or ultra_a2a');
   }
-  if (!isInt(cap, 1)) throw new Denied('invalid cap');
+  if (!isInt(cap, 1, APPROVED_BENCHMARK_CAP)) throw new Denied('invalid cap');
   if (!isInt(maxParallel, 1, 12)) throw new Denied('maxParallel must be 1..12');
   if (!isId(policyVersion)) throw new Denied('invalid policyVersion');
   validateTaskGraph(tasks);
@@ -218,7 +222,14 @@ export async function teamStart(dbPath, args) {
   const storedBrief = boostedBrief.compressedText.slice(0, MAX_BRIEF_CHARS);
 
   return await withTeamDb(dbPath, async (db, ledger) => {
-    await ledger.create(runId, cap);
+    // A team may join an existing approved run, never replace it or reset usage.
+    if (attach) {
+      const current = await ledger.status(runId);
+      if (current.cap !== cap || current.blocked || !current.remaining) throw new Denied('budget unavailable');
+      if (db.prepare('SELECT 1 FROM sa_team_runs WHERE run_id=?').get(runId)) throw new Denied('team already exists');
+    } else {
+      await ledger.create(runId, cap);
+    }
     const now = Date.now();
     db.prepare(
       'INSERT INTO sa_team_runs(run_id, goal, brief, cap, max_parallel, policy_version, frozen, tokens_saved_estimate, created_at_ms) VALUES(?,?,?,?,?,?,0,?,?)'
@@ -247,7 +258,10 @@ export async function teamStart(dbPath, args) {
       const inputBound = t.inputBound ?? 1500;
       const outputBound = t.outputBound ?? 1000;
       const deps = t.dependsOn ?? [];
+      registerContext(db, args, t, policyVersion, tier);
       const dedupKey = computeDedupKey({
+        brief, goal, projectId:args.projectId, sourceCommit:args.sourceCommit, dataVersion:args.dataVersion,
+        dependencyFacts:args.dependencyFacts,
         role: t.role,
         title: t.title,
         scope: t.scope,
@@ -274,7 +288,7 @@ export async function teamStart(dbPath, args) {
     return {
       ...status,
       plannedUpperBoundTokens: plannedBudget,
-      withinBudget: plannedBudget <= cap,
+      withinBudget: plannedBudget <= status.ledger.remaining,
       briefCompression: {
         preset: compressionPreset,
         originalTokens: boostedBrief.originalTokens,
@@ -301,10 +315,10 @@ function getRunnableTasks(db, runRow, tasks) {
     const deps = parseDeps(t.depends_on_json);
     if (deps.every((d) => doneIds.has(d))) {
       runnable.push(t);
-      if (runnable.length >= slots) break;
+
     }
   }
-  return runnable;
+  return available(db, runRow, tasks, runnable);
 }
 
 function buildCapsule(runRow, task, depCheckpoints, cacheRow) {
@@ -366,7 +380,8 @@ export async function teamNextWave(dbPath, args) {
     const deferredForBudget = [];
 
     for (const t of runnable) {
-      const cacheRow = cacheStmt.get(t.dedup_key, runRow.policy_version) ?? null;
+      const key = cacheKey(db,t,tasks);
+      const cacheRow = key ? cacheStmt.get(key, runRow.policy_version) : null;
       const needed = cacheRow ? 0 : t.input_bound + t.output_bound;
       if (needed > remainingBudget) {
         deferredForBudget.push({ taskId: t.task_id, neededTokens: needed, remainingBudget });
@@ -399,7 +414,7 @@ export async function teamNextWave(dbPath, args) {
   });
 }
 
-export async function teamClaimTask(dbPath, args) {
+export async function teamClaimTask(dbPath, args, host = 'gemini') {
   const {
     runId,
     taskId,
@@ -417,7 +432,7 @@ export async function teamClaimTask(dbPath, args) {
     throw new Denied('provider must be offline, openai, or gemini');
   }
   if (!isId(model)) throw new Denied('invalid model');
-  if (!isInt(commandLimit, 1)) throw new Denied('invalid commandLimit');
+  if (!isInt(commandLimit, 1, APPROVED_BENCHMARK_CAP)) throw new Denied('invalid commandLimit');
 
   const isLive = provider !== 'offline' && liveApiConnected === true;
   const ledgerProvider = provider === 'openai' ? 'openai' : 'gemini';
@@ -440,10 +455,14 @@ export async function teamClaimTask(dbPath, args) {
     if (unmet.length > 0) throw new Denied(`unmet dependencies: ${unmet.join(', ')}`);
 
     const now = Date.now();
-    if (useCache) {
+    if (available(db,runRow,tasks,[task]).length !== 1) throw new Denied('worker limit or write conflict');
+    const currentLedger = await ledger.status(runId);
+    if (currentLedger.blocked) throw new Denied('run blocked');
+    const key = cacheKey(db,task,tasks,provider,model);
+    if (useCache && key) {
       const cached = db
         .prepare('SELECT * FROM sa_team_cache WHERE dedup_key=? AND policy_version=?')
-        .get(task.dedup_key, runRow.policy_version);
+        .get(key, runRow.policy_version);
       if (cached) {
         const saved = task.input_bound + task.output_bound;
         db.prepare(
@@ -471,7 +490,6 @@ export async function teamClaimTask(dbPath, args) {
       }
     }
 
-    const currentLedger = await ledger.status(runId);
     const preflight = evaluatePreflightBudget({
       cap: currentLedger.cap,
       used: currentLedger.spent,
@@ -501,11 +519,13 @@ export async function teamClaimTask(dbPath, args) {
        SET status='in_progress', worker_id=?, seq=seq+1, updated_at_ms=?
        WHERE run_id=? AND task_id=?`
     ).run(workerId, now, runId, taskId);
+    const claimToken = acquire(db,task,host,workerId,key);
 
     return {
       runId,
       taskId,
       workerId,
+      claimToken,
       executionMode,
       provider: isLive ? provider : 'host-runtime',
       externalApiCalls: 0,
@@ -518,7 +538,7 @@ export async function teamClaimTask(dbPath, args) {
   });
 }
 
-export async function teamCheckpoint(dbPath, args) {
+export async function teamCheckpoint(dbPath, args, host = 'gemini') {
   const {
     runId,
     taskId,
@@ -526,23 +546,23 @@ export async function teamCheckpoint(dbPath, args) {
     summary,
     changedFiles = [],
     keyFacts = [],
-    actualInput = 0,
-    actualOutput = 0,
+    actualInput,
+    actualOutput,
     cacheable = true,
   } = args;
 
   if (!isId(runId)) throw new Denied('invalid runId');
   if (!isId(taskId)) throw new Denied('invalid taskId');
-  if (!['completed', 'failed', 'ambiguous'].includes(outcome)) {
-    throw new Denied('outcome must be completed, failed, or ambiguous');
+  if (!['completed', 'failed', 'ambiguous', 'handoff'].includes(outcome)) {
+    throw new Denied('invalid outcome');
   }
   if (!nonEmpty(summary, MAX_CHECKPOINT_CHARS)) {
     throw new Denied(`summary must be 1..${MAX_CHECKPOINT_CHARS} chars`);
   }
   if (!Array.isArray(changedFiles) || changedFiles.length > 50) throw new Denied('invalid changedFiles');
   if (!Array.isArray(keyFacts) || keyFacts.length > 20) throw new Denied('invalid keyFacts');
-  if (!isInt(actualInput, 0)) throw new Denied('invalid actualInput');
-  if (!isInt(actualOutput, 0)) throw new Denied('invalid actualOutput');
+  if (['failed','completed'].includes(outcome) && !isInt(actualInput, 0)) throw new Denied('invalid actualInput');
+  if (['failed','completed'].includes(outcome) && !isInt(actualOutput, 0)) throw new Denied('invalid actualOutput');
 
   return await withTeamDb(dbPath, async (db, ledger) => {
     const runRow = db.prepare('SELECT * FROM sa_team_runs WHERE run_id=?').get(runId);
@@ -555,6 +575,8 @@ export async function teamCheckpoint(dbPath, args) {
 
     const requestId = `task:${taskId}`;
     const hash = sha256(`${runId}\n${taskId}\n${task.dedup_key}`);
+    const owner = validateOwner(db,task,host,args);
+    if (outcome === 'handoff') return transfer(db,task,owner,args);
     const now = Date.now();
     const checkpoint = {
       summary: summary.trim(),
@@ -603,11 +625,15 @@ export async function teamCheckpoint(dbPath, args) {
        WHERE run_id=? AND task_id=?`
     ).run(outcome, actualInput, actualOutput, checkpointStr, now, runId, taskId);
 
-    if (outcome === 'completed' && cacheable && !breached) {
+    db.prepare('DELETE FROM sa_job_owner_v2 WHERE run_id=? AND task_id=?').run(runId,taskId);
+    if (task.status === 'ambiguous' && !breached) {
+      db.prepare('UPDATE sa_team_runs SET frozen=0 WHERE run_id=?').run(runId);
+    }
+    if (outcome === 'completed' && cacheable && !breached && owner.cache_key) {
       db.prepare(
         `INSERT OR REPLACE INTO sa_team_cache(dedup_key, policy_version, checkpoint_json, tokens_saved, created_at_ms)
          VALUES(?,?,?,0,?)`
-      ).run(task.dedup_key, runRow.policy_version, checkpointStr, now);
+      ).run(owner.cache_key, runRow.policy_version, checkpointStr, now);
     }
 
     return {

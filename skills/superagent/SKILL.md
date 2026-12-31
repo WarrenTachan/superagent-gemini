@@ -21,7 +21,7 @@ Run complex tasks using a coordinated team of specialist agents (**Planner → P
 2. **5-Stage Thai+EN Token & Agent Booster (`superagent_boost_context`, `superagent_agent_boost`)**: Protected-span shielding, Code Skeletonizer (`code_distill`), Minimal Unified Delta (`@DELTA/1`), Log Distiller, Compact File Tree, `@A2A/1` capsules, and KV Prefix-Cache alignment.
 3. **Global 100,000-Token Budget Ledger + VNext Preflight (`superagent_preflight_budget`)**: Every run binds to an immutable token cap and checks `commandLimit` + `remaining` + `incomplete` before claiming.
 4. **Compressed `@A2A/1` Task Capsules (<= 1,200 chars)**: Workers NEVER receive full conversation transcripts. They receive only `sharedBrief`, `a2aCapsule`, exact `scope`, `doneWhen`, and compressed `dependencyContext`.
-5. **Single-Flight Dedup Cache (0 Tokens on Hit)**: Identical `(role, title, scope, doneWhen, policyVersion)` slices return instant cached checkpoints at **0 tokens** and **0 ms**.
+5. **Single-Flight Dedup Cache (0 Tokens on Hit)**: Supply projectId, dataVersion, sourceCommit, dependencyFacts and exact writePaths. Only reuse matching raw context and dependency results.
 6. **Bounded Parallel Waves (`maxParallel`, default 4)**: Independent DAG nodes execute concurrently in parallel subagent calls — zero wasted serial waiting and zero polling loops.
 7. **Antigravity Lifecycle Guardrails (`hooks.json`)**: Automatic runaway tool-loop circuit breaker (`>= 3` repeats), automatic `view_file` capping on oversized unbounded reads (`>30KB` -> L1–200; `>12KB` on `>10K RED ALERT` -> L1–120), and fail-closed freeze on ambiguity/breach.
 
@@ -39,7 +39,7 @@ Run complex tasks using a coordinated team of specialist agents (**Planner → P
 Repeat until `allDone: true` or `frozen: true`:
 1. Call `superagent_team_next_wave` to get the exact runnable parallel batch of **Task Capsules** within remaining budget.
 2. For each capsule in `wave`:
-   - Call `superagent_team_claim` (`runId`, `taskId`, `workerId`).
+   - Call `superagent_team_claim` (`runId`, `taskId`, `workerId`). Wait for success and retain the claimToken privately.
    - If `dedupHit: true`, **do NOT spawn a subagent** — reuse the cached checkpoint for 0 tokens!
 3. Spawn all remaining claimed tasks in the wave **in parallel** (one `invoke_subagent` call with multiple entries):
    - `planner` / `researcher` → `superagent-planner`
@@ -47,7 +47,7 @@ Repeat until `allDone: true` or `frozen: true`:
    - `verifier` → `superagent-verifier`
    - Pass **ONLY the Task Capsule JSON** (never paste long chat history).
 4. Stop calling tools and wait reactively for subagent completions (never poll).
-5. As each worker returns its compact checkpoint, call `superagent_team_checkpoint` (`completed` | `failed` | `ambiguous`, compact `summary`, `changedFiles`, `keyFacts`, `actualInput`, `actualOutput`).
+5. As each worker returns its compact checkpoint, call `superagent_team_checkpoint` (same workerId and private claimToken, `completed` | `failed` | `ambiguous`, compact `summary`, `changedFiles`, `keyFacts`, `actualInput`, `actualOutput`).
    - If `ambiguous` or `frozen: true`: halt immediately and report reconciliation status to the user — never auto-retry!
 
 ### Step 3: Final Report

@@ -23,7 +23,7 @@ Manage isolated pilot token budgets using the SuperAgent fail-closed transaction
 1. **Inspect existing state** before creating or mutating any run:
    - Call `superagent_ledger_status` with `runId` (or `superagent_get_status`).
 2. **Initialize a new isolated pilot run** (only when creating a fresh run):
-   - Call `superagent_ledger_init` with a unique `runId` and `cap` (default `100000`).
+   - Only initialize a run explicitly prepared by the operator. Use the bound run ID and cap. Never provision, switch, or reset a budget from the agent.
 3. **Reserve atomically before dispatch**:
    - Call `superagent_ledger_reserve_dispatch` with unique `requestId`, `provider` (`openai` or `gemini`), verified `model`, `inputBound`, `outputBound`, and canonical `payloadDigest` (64-char hex SHA-256) or non-secret `payloadMetadata`.
 4. **Reconcile outcome**:
@@ -35,6 +35,6 @@ Manage isolated pilot token budgets using the SuperAgent fail-closed transaction
 Run the local offline test suites (zero API calls):
 
 ```sh
-node --test integrations/tests/d1-ledger.test.mjs
+node --test tests/plugin-shared.test.mjs
 python3 -m unittest discover -s budget -v
 ```

@@ -7,6 +7,8 @@
  * Never prints plain text to stdout — only JSON-RPC frames.
  */
 
+import { existsSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import {
   TOOL_DEFINITIONS,
@@ -19,7 +21,8 @@ import {
 import { Denied } from '../../integrations/d1/ledger.mjs';
 
 const SERVER_INFO = {
-  name: 'superagent',
+  name: 'superagent-gemini',
+  title: 'Super Agent Gemini&Anti',
   version: '3.1.0',
 };
 
@@ -211,6 +214,6 @@ function startStdioServer() {
   });
 }
 
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('plugin/mcp/server.mjs')) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   startStdioServer();
 }
